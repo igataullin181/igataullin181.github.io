@@ -128,7 +128,7 @@ $('#csv').onclick = () => {
 };
 $('#json').onclick = () => {
   if (!LAST) return;
-  const out = { file: FILE, size: LEN, mea_db: DAT && DAT.rev, ok: LAST.ok, fs: LAST.fs || null, fpt: LAST.fpt ? LAST.fpt.parts.map(p => ({ name: p.name, start: p.start, size: p.size, empty: p.empty })) : null, messages: LAST.messages, panels: LAST.panels.map(p => ({ title: p.title, fields: Object.fromEntries(p.rows.map(r => [r[0], r[1]])) })) };
+  const out = { file: FILE, size: LEN, mea_db: DAT && DAT.rev, ok: LAST.ok, fs: LAST.fs || null, fpt_meta: LAST.fpt ? { start: LAST.fpt.start, base: LAST.fpt.base, version: LAST.fpt.version, count: LAST.fpt.count } : null, fpt: LAST.fpt ? LAST.fpt.parts.map(p => ({ name: p.name, start: p.start, size: p.size, empty: p.empty })) : null, messages: LAST.messages, panels: LAST.panels.map(p => ({ title: p.title, fields: Object.fromEntries(p.rows.map(r => [r[0], r[1]])) })) };
   download(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }), (FILE || 'mea') + '.json');
 };
 $('#cpname').onclick = async () => {
