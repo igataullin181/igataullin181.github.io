@@ -347,7 +347,12 @@ function efsAnalyze(part, o) {
   const PAGE = 0x1000, HDR = 0x10, FTR = 8, META = 4, IDXPAD = 8;
   const pc = Math.floor(part.length / PAGE);
   const s = part.subarray(1, 0x16);
-  const okFmt = s.length >= 21 && s[0] === 0 && s[2] === 0 && s[4] === 0 && s[5] === 0 && s[6] === 0 && s[15] === 0 && s[16] === 1 && s[17] === 2 && s[18] === 3 && s[19] === 4 && s[20] === 5;
+  let hdrOk = false;                                               // a valid System Page header (CRC-32 matches) proves the format, even when the page index list is scrambled by wear levelling
+  for (let i = 0; i < pc && !hdrOk; i++) {
+    const pg = part.subarray(i * PAGE, i * PAGE + PAGE), d = rd16(pg, 2);
+    if (d !== 0x0000 && d !== 0xFFFF && pg[8] === 2 && rd32(pg, 0xC) === crc32raw0(pg.subarray(0, HDR - 4))) hdrOk = true;
+  }
+  const okFmt = hdrOk || s.length >= 21 && s[0] === 0 && s[2] === 0 && s[4] === 0 && s[5] === 0 && s[6] === 0 && s[15] === 0 && s[16] === 1 && s[17] === 2 && s[18] === 3 && s[19] === 4 && s[20] === 5;
   if (!okFmt) { err('Skipped EFS partition, unrecognizable format!'); return R; }
   const sysP = [], datP = []; let empty = [];
   for (let i = 0; i < pc; i++) {
