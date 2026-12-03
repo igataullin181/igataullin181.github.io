@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hex Compare: онлайн-сравнение бинарных файлов и дампов BIOS</title>
+<meta name="description" content="Бесплатное онлайн-сравнение двух бинарных файлов и дампов BIOS и прошивок: отличия по регионам, игнорируемые диапазоны, поиск, интерпретация значений. Файлы не отправляются на сервер.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://igataullin181.github.io/hex-compare/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Hex Compare: сравнение бинарных файлов онлайн">
+<meta property="og:description" content="Сравнивайте дампы BIOS и прошивки в браузере: регионы отличий, игнорируемые поля, поиск и экспорт. Без установки.">
+<meta property="og:url" content="https://igataullin181.github.io/hex-compare/">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/theme.css">
+<script src="../assets/theme.js"></script>
+<link rel="stylesheet" href="style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "Hex Compare",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Any",
+  "url": "https://igataullin181.github.io/hex-compare/",
+  "description": "Онлайн-сравнение двух бинарных файлов побайтово: регионы отличий, игнорируемые диапазоны, поиск и экспорт."
+}
+</script>
+</head>
+<body>
+<noscript><p style="padding:16px">Для работы сервиса нужен JavaScript.</p></noscript>
+
+<div id="app">
+  <header>
+    <a class="back" href="../index.html">← Утилиты</a>
+    <h1>Hex Compare</h1>
+    <label class="btn">Файл A<input type="file" id="fa"></label><span class="fn" id="na">—</span>
+    <label class="btn">Файл B<input type="file" id="fb"></label><span class="fn" id="nb">—</span>
+    <label>Байт в строке <select id="w"><option value="8">8</option><option value="16" selected>16</option><option value="32">32</option></select></label>
+    <label title="Отличия, между которыми не больше N одинаковых байт, объединяются в один регион">Склейка <input type="number" id="gap" value="0" min="0"></label>
+    <label title="Скрывать регионы короче N байт">Мин. длина <input type="number" id="minlen" value="1" min="1"></label>
+    <label>Кодировка <select id="enc"><option value="ascii">ASCII</option><option value="cp1251">CP1251</option></select></label>
+    <label class="chk"><input type="checkbox" id="onlydiff"> Только отличия</label>
+    <button id="prev" title="Предыдущий регион (p)">◀</button>
+    <button id="next" title="Следующий регион (n)">▶</button>
+    <input type="text" id="go" placeholder="смещение hex">
+    <button id="ignbtn">Игнор-диапазоны</button>
+    <button id="exp-csv">CSV</button>
+    <button id="exp-txt">TXT</button>
+    <span id="stat"></span>
+    <span data-theme-slot></span>
+  </header>
+
+  <div id="searchbar">
+    <select id="smode"><option value="hex">HEX</option><option value="text">Текст (UTF-8)</option></select>
+    <input type="text" id="sq" placeholder="DE AD BE EF или текст">
+    <button id="sbtn">Найти в A и B</button>
+    <button id="sprev">◀</button>
+    <button id="snext">▶</button>
+    <span id="sstat"></span>
+  </div>
+
+  <section id="ignpanel" hidden>
+    <div class="ibar">
+      <label class="chk"><input type="checkbox" id="master" checked> Учитывать игнорируемые диапазоны</label>
+      <button id="addr">+ Добавить</button>
+      <button id="allon">Все вкл.</button>
+      <button id="alloff">Все выкл.</button>
+      <button id="ijexp">Экспорт JSON</button>
+      <label class="btn">Импорт JSON<input type="file" id="ijimp" accept="application/json"></label>
+    </div>
+    <div id="ignlist"></div>
+  </section>
+
+  <main>
+    <div id="dumpwrap">
+      <div id="dumpcol">
+        <div id="colhead"></div>
+        <div id="vp"><div id="sp"><div id="rows"></div></div></div>
+      </div>
+      <canvas id="map" title="Карта отличий: клик переходит к региону"></canvas>
+      <div id="empty">Выберите два файла (или перетащите их в окно), чтобы увидеть отличия.</div>
+    </div>
+    <aside id="side">
+      <div id="interp"></div>
+      <div id="lst"><div id="lsp"><div id="items"></div></div></div>
+    </aside>
+  </main>
+</div>
+
+<section class="about">
+  <h2>О сервисе Hex Compare</h2>
+  <p>Hex Compare сравнивает два бинарных файла побайтово и показывает различия в шестнадцатеричном виде. Отличия группируются в регионы, и по каждому региону можно перейти к нужному месту в файле. Сервис предназначен для работы с дампами BIOS и UEFI, прошивками и образами микросхем flash-памяти.</p>
+  <p>Все вычисления выполняются в вашем браузере. Файлы не загружаются на сервер и не сохраняются.</p>
+
+  <h2>Вопросы и ответы</h2>
+  <h3>Для чего нужно сравнение дампов BIOS?</h3>
+  <p>Чтобы понять, что изменилось после обновления прошивки, и проверить, совпадает ли дамп микросхемы с эталонным.</p>
+  <h3>Загружаются ли мои файлы на сервер?</h3>
+  <p>Нет. Файлы читаются в память вкладки браузера и никуда не передаются.</p>
+  <h3>Что такое игнорируемые диапазоны?</h3>
+  <p>Это участки файла, которые не участвуют в сравнении, например серийный номер или MAC-адрес. Каждый диапазон можно включить или выключить, а список сохранить в файл JSON и загрузить позже.</p>
+  <h3>Какой максимальный размер файла?</h3>
+  <p>Рекомендуется до 64 МБ на файл. На больших файлах сравнение может занимать время, а браузер может ограничивать память.</p>
+  <h3>Как перейти к отличию?</h3>
+  <p>Нажмите регион в правом списке, используйте кнопки ◀ ▶ или клавиши n и p. Смещение можно ввести в поле справа вверху.</p>
+  <h3>Можно ли экспортировать результат?</h3>
+  <p>Да, список регионов сохраняется в CSV или TXT.</p>
+</section>
+
+<script src="app.js"></script>
+</body>
+</html>

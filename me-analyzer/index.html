@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ME Analyzer онлайн: Intel ME, TXE, SPS, версия, SKU, дата, модули</title>
+<meta name="description" content="Онлайн-аналог ME Analyzer: определение семейства, версии, SKU, типа и подписи прошивки Intel ME/CSME/TXE/SPS из дампа флешки. Файлы не отправляются на сервер.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://igataullin181.github.io/me-analyzer/">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/theme.css">
+<script src="../assets/theme.js"></script>
+<style>
+.topbar h1{color:var(--fg)}
+.drop{display:block;padding:16px;margin-bottom:10px;background:var(--pn);border:1px dashed var(--ln2);color:var(--mut);cursor:pointer}
+.drop.over{border-color:var(--ac);color:var(--fg)}
+.stat{margin:8px 0;color:var(--fg)}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:10px 0 14px;align-items:start}
+.sum-panel{background:var(--pn);border:1px solid var(--ln);min-width:0}
+.sum-head{color:var(--ac);text-align:center;padding:6px 4px}
+.sum-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:26px}
+.sum-row:nth-child(even){background:var(--hov)}
+.sum-key,.sum-val{padding:4px 8px;overflow-wrap:anywhere;text-align:center}
+.sum-key{color:var(--mut)}
+.sum-val.na{color:var(--mut);font-style:italic}.sum-val{white-space:pre-line}
+.sum-empty{padding:14px 8px;text-align:center;color:var(--mut)}
+.sum-row.db .sum-key{color:var(--mut)}.sum-row.db .sum-val{font-size:12px}
+.sum-row.dbfirst{border-top:1px solid var(--ln2)}
+.sum-val.bad{color:var(--err)}.sum-val.ok2{color:var(--okc)}
+details.more,details.cpd{margin:8px 0;padding:6px 10px;background:var(--pn);border:1px solid var(--ln)}
+details summary{cursor:pointer;padding:3px 0;color:var(--fg)}
+.tbox{max-height:60vh;overflow:auto;margin:8px 0}
+.small{font-size:11px}
+.msg{margin:5px 0;padding:5px 10px;border-left:2px solid var(--ln2);background:var(--pn)}
+.msg.err{border-color:var(--err);color:var(--err)}.msg.warn{border-color:var(--warnc);color:var(--warnc)}.msg.note{border-color:var(--ac);color:var(--info)}
+.credit{margin:18px 0 0;color:var(--mut);font-size:12px}
+.row input[type=text]{width:100%;max-width:420px}
+.guide td,.guide th{text-align:left}.guide code{color:var(--info)}.guide .you{color:var(--okc)}.guide p{margin:8px 0}
+@media(max-width:760px){.sum{grid-template-columns:1fr}.wrap{padding:10px 8px}}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <a class="back" href="../index.html">← Утилиты</a>
+  <h1>ME Analyzer</h1>
+  <span data-theme-slot></span>
+</div>
+<main class="wrap">
+  <label class="drop" id="drop">Перетащите дамп флешки сюда или нажмите, чтобы выбрать файл
+    <input type="file" id="file">
+  </label>
+  <p class="stat" id="stat"></p>
+
+  <div id="res" hidden>
+    <div id="msgs"></div>
+    <div class="sum" id="sum"></div>
+    <div class="row">
+      <button class="btn" id="csv">Экспорт модулей CSV</button>
+      <button class="btn" id="json">Экспорт результата JSON</button>
+      <button class="btn" id="cpname">Скопировать имя из базы</button>
+    </div>
+
+    <details class="more">
+      <summary>Таблица разделов FPT</summary>
+      <div class="tbox"><table id="parts"></table></div>
+    </details>
+
+    <details class="more">
+      <summary>Манифесты $MN2</summary>
+      <div class="tbox"><table id="mn2"></table></div>
+    </details>
+
+    <details class="more">
+      <summary>Признаки прошивки в тексте</summary>
+      <div class="tbox"><table id="hints"></table></div>
+    </details>
+
+    <details class="more">
+      <summary>Директории $CPD и модули</summary>
+      <div id="cpds"></div>
+    </details>
+  </div>
+
+  <details class="more guide" id="nameguide">
+    <summary>Как читать имя из базы и что значат версии CSME</summary>
+    <p>Пример: <code>18.0.5.2066_COR_LP_X_PRD_EXTR-N</code>. Имя составляется по правилам MEA.dat: поля идут через «_».</p>
+    <div class="tbox"><table id="nameyou"></table></div>
+    <p><b>Справочник полей</b></p>
+    <div class="tbox"><table>
+      <tr><th>Поле</th><th>Значения</th></tr>
+      <tr><td>Версия</td><td>Мажор.минор.хотфикс.билд прошивки, например <code>18.0.5.2066</code>. Мажор определяет поколение платформы.</td></tr>
+      <tr><td>SKU</td><td><code>COR</code> Corporate (есть AMT и корпоративные функции), <code>CON</code> Consumer, <code>SLM</code> Slim, <code>LIT</code> Lite, <code>SVR</code> Server, <code>CHR</code> Chrome, <code>ATM</code> Atom. У ME 6–10 вместо этого размер: <code>1.5MB</code>, <code>5MB</code>.</td></tr>
+      <tr><td>Платформа</td><td>Вариант чипсета: <code>LP</code> Low Power (ноутбуки U/Y/M), <code>H</code> High performance (настольные и мощные мобильные), <code>V</code> (CMP-V), <code>N</code> (Slim ICL-N и подобные).</td></tr>
+      <tr><td>Степпинг</td><td>Ревизия чипсета: <code>A</code>, <code>B</code>, <code>BA</code>, <code>D</code>… Берётся из базы MEA или из таблицы инициализации чипсета в MFS (она есть у CSME 11–16 и SPS). Значение <code>X</code> означает «неизвестно». У CSME 17 и новее, включая 18 (Meteor Lake), оригинальная MEA тоже оставляет <code>X</code>.</td></tr>
+      <tr><td>Релиз</td><td><code>PRD</code> Production (боевая подпись), <code>PRE</code> Pre-Production (отладочная подпись или тестовый ключ), <code>BYP</code> ROM-Bypass.</td></tr>
+      <tr><td>Тип</td><td><code>EXTR</code> Extracted (регион ME, вынутый из прошивки BIOS), <code>RGN</code> Region (регион как в SPI-образе), <code>UPD</code> Update (образ для обновления), <code>OPR</code> Operational и <code>REC</code> Recovery (SPS).</td></tr>
+      <tr><td>Суффикс <code>-Y</code>/<code>-N</code></td><td>Только для Corporate EXTR: есть ли в образе раздел FWUpdate. <code>-N</code> — нет, такой образ нельзя прошить как обновление (в таблице «FWUpdate Support: Impossible»), годится только как основа для SPI-образа.</td></tr>
+      <tr><td>Хеш в конце записи MEA.dat</td><td>SHA-256 RSA-подписи манифеста. По нему запись ищется в базе, в имя на странице он не входит, но показан в строке «RSA Signature Hash».</td></tr>
+    </table></div>
+    <p><b>Версия CSME и платформа</b> (разные источники расходятся, особенно для 19 и 21+)</p>
+    <div class="tbox"><table>
+      <tr><th>CSME</th><th>Платформа</th><th>Уверенность</th></tr>
+      <tr><td>16.0 / 16.1</td><td>Alder Lake / Raptor Lake</td><td>Подтверждено (драйверы Intel MEI)</td></tr>
+      <tr><td>17.0</td><td>Такой версии нет</td><td>Подтверждено на форуме Win-Raid</td></tr>
+      <tr><td>18.0 / 18.1</td><td>Meteor Lake, также Arrow Lake (мобильный)</td><td>Подтверждено: 18.1 прошивают на систему с 18.0 и ставят на Arrow Lake</td></tr>
+      <tr><td>19.0</td><td>Форум Win-Raid: Meteor Lake (десктоп), вряд ли встречается. PR #70 к MEA: Arrow Lake-S</td><td>Источники расходятся, по MEA.dat в базе нет записей</td></tr>
+      <tr><td>20.0</td><td>Lunar Lake</td><td>Подтверждено (PR #70, форум)</td></tr>
+      <tr><td>21.0</td><td>Panther Lake / Wildcat Lake (мобильный)</td><td>Panther Lake H подтверждён примерами MEA++ и PR; на форуме стояло «?»</td></tr>
+      <tr><td>22.0</td><td>Arrow Lake (десктоп), предположительно</td><td>Только предположение с форума</td></tr>
+      <tr><td>23.0</td><td>Неизвестно (мобильный)</td><td>Неизвестно; MEI-драйверы Intel уже заявляют 18–23</td></tr>
+    </table></div>
+    <p class="small">В анализаторе платформы 18–21 берутся из PR #70 (MTL, ARL-S, LNL-M, PTL/WCL). Версии 22 и 23 пока не поддерживаются.</p>
+  </details>
+
+  <details class="more" id="dbbox">
+    <summary>База прошивок MEA.dat <span class="small" id="dbrev"></span></summary>
+    <div class="row"><input type="text" id="dbq" placeholder="Поиск по имени, например 15.0.4 или COR_LP"></div>
+    <div class="tbox"><table id="dbtbl"></table></div>
+  </details>
+
+  <p class="credit">Движок основан на ME Analyzer от Plato Mavropoulos (TND),
+    <a href="https://github.com/platomav/MEAnalyzer" target="_blank" rel="noopener">github.com/platomav/MEAnalyzer</a>, лицензия BSD-2-Clause-Patent.
+    База MEA.dat из того же проекта. Результаты предоставляются «как есть», без каких-либо гарантий. Файлы не покидают ваш браузер.</p>
+</main>
+<script src="../assets/uefi/parser.js"></script>
+<script src="../assets/mea/mea-dat.js"></script>
+<script src="../assets/mea/mea-ftbl.js"></script>
+<script src="../assets/mea/mea-mfs.js"></script>
+<script src="../assets/mea/mea-engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

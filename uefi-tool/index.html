@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>UEFI Tool онлайн: дерево образа BIOS, тома FV, файлы и секции FFS, Boot Guard</title>
+<meta name="description" content="Онлайн-версия UEFITool: регионы Intel (Descriptor, GbE, ME, BIOS), тома прошивки, файлы FFS, секции, NVRAM, FIT, Boot Guard, AMD PSP, поиск и извлечение. Работает в браузере, файлы не отправляются на сервер.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://igataullin181.github.io/uefi-tool/">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/theme.css">
+<script src="../assets/theme.js"></script>
+<style>
+:root{--row:20px}
+html,body{height:100%;overflow:hidden}
+.app{height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) 200px auto}
+/* меню */
+.menubar{display:flex;align-items:stretch;background:var(--top);border-bottom:1px solid var(--ln);position:relative;z-index:20;user-select:none}
+.menubar>a.back{padding:6px 12px;color:var(--mut)}
+.menu{position:relative}
+.menu>span{display:block;padding:6px 12px;cursor:default}
+.menu:hover>span,.menu.open>span{background:var(--hov);color:var(--fg)}
+.menu .dd{display:none;position:absolute;left:0;top:100%;min-width:270px;background:var(--bg);border:1px solid var(--ln2);box-shadow:0 8px 24px #0006}
+.menu.open .dd{display:block}
+.dd button{display:flex;justify-content:space-between;gap:24px;width:100%;text-align:left;border:0;padding:5px 14px;background:transparent}
+.dd button:hover:not(:disabled){background:var(--sel);color:var(--selfg)}
+.dd button small{color:var(--mut)}
+.dd hr{border:0;border-top:1px solid var(--ln);margin:3px 0}
+.menubar .sp{flex:1}.menubar .stat{padding:6px 12px;color:var(--mut)}
+.menubar .tbtn{margin:3px 8px}
+/* основная область */
+.main{display:grid;grid-template-columns:minmax(260px,var(--lw,52%)) 5px minmax(0,1fr);min-height:0}
+.divider{cursor:col-resize;background:var(--ln)}.divider:hover{background:var(--ac)}
+.pane{min-height:0;display:flex;flex-direction:column;min-width:0}
+.ptitle{padding:4px 10px;background:var(--top);color:var(--mut)}
+.thead{display:grid;grid-template-columns:var(--cols);color:var(--mut);background:var(--top);border-bottom:1px solid var(--ln)}
+.thead div{padding:2px 6px;white-space:nowrap;overflow:hidden}
+.tree{flex:1;min-height:0;overflow:auto;position:relative;outline:0}
+.tree .sz{position:relative}.tree .rows{position:absolute;left:0;right:0;top:0}
+.r{display:grid;grid-template-columns:var(--cols);height:var(--row);line-height:var(--row);white-space:nowrap;cursor:default}
+.r:hover{background:var(--hov)}
+.r>div{padding:0 6px;overflow:hidden;text-overflow:ellipsis}
+.r.m1{background:var(--m1);color:var(--mfg)}.r.m2{background:var(--m2);color:var(--mfg)}.r.m3{background:var(--m3);color:var(--mfg)}
+.r.sel,.r.sel:hover{background:var(--sel)!important;color:var(--selfg)!important}
+.nomark .r.m1,.nomark .r.m2,.nomark .r.m3{background:transparent;color:inherit}
+.nm{display:flex;align-items:center}
+.tg{display:inline-block;width:14px;flex:0 0 14px;text-align:center;color:var(--mut)}
+.nm span.t{overflow:hidden;text-overflow:ellipsis}
+/* вкладки */
+.tabs{display:flex;background:var(--top);border-bottom:1px solid var(--ln)}
+.tabs button{border:0;background:transparent;padding:5px 14px;color:var(--mut)}
+.tabs button.on{color:var(--fg);box-shadow:inset 0 -2px var(--ac)}
+.tabs button:disabled{opacity:.4}
+.body{flex:1;min-height:0;overflow:auto;padding:8px 12px;white-space:pre-wrap;word-break:break-word}
+.hexbar{display:flex;gap:8px;align-items:center;padding:5px 12px;color:var(--mut);flex-wrap:wrap}
+.hexbody{white-space:pre;font-size:12px;line-height:1.5}
+.ha{color:var(--mut)}.hc{color:var(--mut)}
+.bottom{border-top:1px solid var(--ln);display:flex;flex-direction:column;min-height:0}
+.bbody{flex:1;min-height:0;overflow:auto;padding:4px 10px;font-size:12px}
+.msg{padding:1px 0;cursor:pointer}.msg:hover{background:var(--hov)}
+table.t{border-collapse:collapse;width:100%}
+table.t th{background:var(--bg);color:var(--ac);text-align:left;padding:2px 8px;font-weight:400}
+table.t td{padding:2px 8px;white-space:nowrap}
+table.t tr.c{cursor:pointer}table.t tr.c:hover td{background:var(--hov)}
+.srch{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0 6px}
+.srch input[type=text]{width:340px}
+.status{display:flex;gap:16px;padding:2px 12px;background:var(--top);border-top:1px solid var(--ln);color:var(--mut);white-space:nowrap;overflow:hidden}
+.drop{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;font-size:20px;color:#fff;z-index:50;border:2px dashed var(--ac)}
+.drop.on{display:flex}
+.hint{padding:24px;color:var(--mut);text-align:center;line-height:1.7}
+.modal{position:fixed;inset:0;background:#0008;display:none;align-items:center;justify-content:center;z-index:60}
+.modal.on{display:flex}
+.modal .box{background:var(--bg);border:1px solid var(--ln2);max-width:640px;max-height:80vh;overflow:auto;padding:16px 20px;line-height:1.6}
+.modal h2{margin:0 0 8px;font-size:15px;color:var(--ac)}
+.modal p{margin:6px 0}
+@media(max-width:800px){.main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,1fr)}.divider{display:none}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="menubar" id="menubar">
+    <a class="back" href="../index.html">← Утилиты</a>
+    <div class="menu"><span>File</span><div class="dd">
+      <button data-act="open">Открыть образ…<small>Ctrl+O</small></button>
+      <button data-act="reopen" disabled>Открыть заново</button>
+      <hr>
+      <button data-act="save" disabled title="В UEFITool NE сборка образа пока не реализована">Сохранить образ…<small>нет</small></button>
+    </div></div>
+    <div class="menu"><span>Action</span><div class="dd">
+      <button data-act="ext-full" data-needs="1">Извлечь как есть…</button>
+      <button data-act="ext-body" data-needs="1">Извлечь без заголовка…</button>
+      <button data-act="ext-unc" data-needs="1">Извлечь распакованное тело…</button>
+      <hr>
+      <button data-act="cp-name" data-needs="1">Копировать имя</button>
+      <button data-act="cp-guid" data-needs="1">Копировать GUID (из имени)</button>
+      <hr>
+      <button data-act="find">Поиск…<small>Ctrl+F</small></button>
+      <button data-act="goto">Перейти к базе…<small>Ctrl+G</small></button>
+    </div></div>
+    <div class="menu"><span>View</span><div class="dd">
+      <button data-act="expand">Развернуть всё</button>
+      <button data-act="collapse">Свернуть всё</button>
+      <hr>
+      <button data-act="marks">Подсветка Boot Guard и хешей: вкл/выкл</button>
+    </div></div>
+    <div class="menu"><span>Help</span><div class="dd">
+      <button data-act="about">О программе</button>
+      <button data-act="legend">Что значат цвета</button>
+    </div></div>
+    <span class="sp"></span><span class="stat" id="stat"></span><span data-theme-slot></span>
+  </div>
+
+  <div class="main" id="main">
+    <div class="pane">
+      <div class="ptitle">Structure</div>
+      <div class="thead" id="thead"><div>Name</div><div>Action</div><div>Type</div><div>Subtype</div><div>Text</div></div>
+      <div class="tree" id="tree" tabindex="0"><div class="sz" id="sz"><div class="rows" id="rows"></div></div></div>
+    </div>
+    <div class="divider" id="divider" title="Потяните, чтобы изменить ширину"></div>
+    <div class="pane">
+      <div class="tabs" id="rtabs"><button data-rt="info" class="on">Information</button><button data-rt="hex">Hex view</button></div>
+      <div id="rbar" class="hexbar" style="display:none"></div>
+      <div class="body" id="rbody"><div class="hint">Откройте образ BIOS/UEFI: <b>File → Открыть образ…</b> или перетащите файл в окно.<br>Файл не покидает ваш браузер.</div></div>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div class="tabs" id="btabs">
+      <button data-bt="parser" class="on">Parser</button><button data-bt="fit" disabled>FIT</button><button data-bt="security" disabled>Security</button><button data-bt="search" disabled>Search</button><button data-bt="builder" disabled title="Сборка образа не реализована в UEFITool NE">Builder</button>
+    </div>
+    <div class="bbody" id="bbody"></div>
+  </div>
+  <div class="status"><span id="st1">Образ не открыт</span><span id="st2"></span></div>
+</div>
+<input type="file" id="file" hidden>
+<div class="drop" id="drop">Отпустите файл, чтобы открыть</div>
+<div class="modal" id="modal"><div class="box" id="mbox"></div></div>
+<script src="../assets/uefitool/uefitool.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
