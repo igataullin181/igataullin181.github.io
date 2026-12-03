@@ -448,7 +448,7 @@ function analyze(input, opts) {
   }
 
   /* ============ $FPT ============ */
-  let rgnExist = false, fptStart = 0, fptPatBgn = 0, fptPatEnd = 0, fptVersion = -1, fptLength = -1, fptCount = 0, fptHdr = null;
+  let rgnExist = false, pBase = 0, fptStart = 0, fptPatBgn = 0, fptPatEnd = 0, fptVersion = -1, fptLength = -1, fptCount = 0, fptHdr = null;
   const fptParts = [], pStore = [];
   let mfsPart = null, mfsbPart = null, efsPart = null;
   let romb = false, oprFound = false, rbep = false, mfsFound = false, mfsbFound = false, efsFound = false, fitcFound = false, cdmdFound = false, utok = false, oemp = false;
@@ -478,11 +478,22 @@ function analyze(input, opts) {
       if (((fd.exist && fd.devexp && str(fd.devexp.start, 4) === '$FPT') && [0x20, 0x21].includes(fptVersion) && fptLength === 0x20)) fptStart = fptPatBgn;
       else if (isFF(fptPatBgn - 0x1000 + 0x48, fptPatBgn - 0xFA8 + 0x10) && (() => { for (let i = 0; i < 0x48; i++) if (u8(fptPatBgn - 0x1000 + i) !== 0) return false; return true; })()) fptStart = fptPatBgn;
       else if (fptVersion === 0x10 && fptLength === 0x20) fptStart = fptPatBgn;
+      pBase = fptStart;                                              // base of FPT partition offsets (may differ from fptStart, see below)
+      if (fptStart !== fptPatBgn && fptPatBgn - fptStart === 0x10) {     // verify against $CPD tags, FPT may start at the region start without ROM-Bypass
+        let hit0 = 0, hit1 = 0;
+        for (let i = 0, st = fptPatBgn + 0x20; i < fptHdr.num && i < 64; i++, st += 0x20) {
+          const o = u32(st + 8), z = u32(st + 0xC);
+          if (o === 0xFFFFFFFF || o === 0 || z === 0 || z === 0xFFFFFFFF) continue;
+          if (isTag(fptStart + o, '$CPD')) hit0++;
+          if (isTag(fptStart + 0x10 + o, '$CPD')) hit1++;
+        }
+        if (hit0 === 0 && hit1 > 0) pBase = fptStart + 0x10;
+      }
       let step = fptPatBgn + 0x20;
       for (let i = 0; i < fptHdr.num && i < 64; i++, step += 0x20) {
         const nameRaw = str(step, 4), owner = str(step + 4, 4), off = u32(step + 8), size = u32(step + 0xC), flags = u32(step + 0x1C);
         const type = flags & 0x7F, valid = (flags >>> 24) & 0xFF;
-        const offSpi = fptStart + off; pOffsetMin = Math.min(off, pOffsetMin);
+        const offSpi = pBase + off; pOffsetMin = Math.min(off, pOffsetMin);
         const isCpd = isTag(offSpi, '$CPD'), cpdN = cstr(offSpi + 0xC, 4);
         let name;
         if (nameRaw === '\xFF\xFF\xFF\xFF' || nameRaw === '\0\0\0\0') name = '';
@@ -652,9 +663,9 @@ function analyze(input, opts) {
       for (let i = 0; i < (mh.numModules || 0); i++) { if (str(modStart, 4) !== '$MME') break; all += u32(modStart + 0x40); modStart += 0x50; }
       modEndMax = modStart + 0x50 + 0xC + all;
     }
-    engAlign -= (modEndMax - fptStart) % 0x1000;
-    if (engAlign !== 0x1000) { engEnd = modEndMax + engAlign - fptStart; fileHasAlign = Math.min(engAlign, fileEnd - modEndMax); checkFwAlign = modEndMax > fileEnd ? 0 : engAlign - fileHasAlign; }
-    else engEnd = modEndMax - fptStart;
+    engAlign -= (modEndMax - pBase) % 0x1000;
+    if (engAlign !== 0x1000) { engEnd = modEndMax + engAlign - pBase; fileHasAlign = Math.min(engAlign, fileEnd - modEndMax); checkFwAlign = modEndMax > fileEnd ? 0 : engAlign - fileHasAlign; }
+    else engEnd = modEndMax - pBase;
   } else if (rgnExist && pEndLast !== P_MAX) {
     if (!fd.exist && !isTag(pEndLast, '$CPD')) {
       pEndLastBack = pEndLast;
@@ -681,12 +692,12 @@ function analyze(input, opts) {
       fptFinal.push({ name: nm, owner: '', off: st, size: pEndLast - st, start: st, end: pEndLast, type: 'Code', valid: true, empty: false, uncharted: true });
       fwuIupExist = true;
     }
-    engAlign -= (pEndLast - fptStart) % 0x1000;
+    engAlign -= (pEndLast - pBase) % 0x1000;
     if (engAlign !== 0x1000) {
       fileHasAlign = Math.min(engAlign, fileEnd - pEndLast);
-      if (variant === 'CSME' && major >= 16) engEnd = pEndLast - fptStart;
-      else { engEnd = pEndLast + engAlign - fptStart; checkFwAlign = pEndLast > fileEnd ? 0 : engAlign - fileHasAlign; }
-    } else engEnd = pEndLast - fptStart;
+      if (variant === 'CSME' && major >= 16) engEnd = pEndLast - pBase;
+      else { engEnd = pEndLast + engAlign - pBase; checkFwAlign = pEndLast > fileEnd ? 0 : engAlign - fileHasAlign; }
+    } else engEnd = pEndLast - pBase;
   }
   if (rgnExist) {
     if (fdMe) {
@@ -694,7 +705,7 @@ function analyze(input, opts) {
       if (engEnd > mSize) engSizeText = ['warn', 'Firmware size exceeds Engine/Graphics region, possible data loss.'];
       else if (engEnd < mSize && fd.cut) engSizeText = ['warn', 'Firmware size exceeds Engine/Graphics region, possible data loss.'];
       else if (engEnd < mSize) {
-        const ps = fptStart + engEnd; if (!isFF(ps, ps + (mSize - engEnd)) && !(variant === 'CSSPS' && major === 4 && find('$BIS\0', ps, ps + (mSize - engEnd)) !== -1)) engSizeText = ['warn', 'Data in Engine/Graphics region padding, possible data corruption.'];
+        const ps = pBase + engEnd; if (!isFF(ps, ps + (mSize - engEnd)) && !(variant === 'CSSPS' && major === 4 && find('$BIS\0', ps, ps + (mSize - engEnd)) !== -1)) engSizeText = ['warn', 'Data in Engine/Graphics region padding, possible data corruption.'];
       }
     } else if (fptStart === 0) {
       const padd = fileEnd - engEnd;
@@ -1144,7 +1155,7 @@ function analyze(input, opts) {
   R.ok = true; R.variant = variant; R.family = variantP; R.version = fwVer; R.release = release; R.type = fwType; R.sku = sku; R.platform = platform;
   R.size = engEnd === P_MAX ? null : engEnd; R.nameDb = nameDb; R.supported = !unsupported; R.inDb = fwInDb || rgnOverExtr; R.dbSearched = canSearch;
   R.fd = fd.exist ? { start: rgnBase.v, size: fd.size, me: fd.me, bios: fd.bios, count: fd.count } : null;
-  R.fpt = rgnExist ? { start: fptStart, version: fptVersion, count: fptCount, fit: fptHdr.fit, parts: fptFinal } : null;
+  R.fpt = rgnExist ? { start: fptStart, base: pBase, version: fptVersion, count: fptCount, fit: fptHdr.fit, parts: fptFinal } : null;
   R.dbName = nameFw + '_' + rsaSigHash;
   return R;
 }
