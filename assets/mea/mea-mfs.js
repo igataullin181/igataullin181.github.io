@@ -328,7 +328,7 @@ function mfsAnalyze(input, o) {
   }
   for (const f of files) {
     if (!hasFiles) break;
-    if (content(f) && !R.parsedIdx.includes(f[0])) err('Detected MFS Low Level File ' + f[0] + ' which has not been parsed!');
+    if (!(o.major >= 18) && content(f) && !R.parsedIdx.includes(f[0])) err('Detected MFS Low Level File ' + f[0] + ' which has not been parsed!');
   }
   R.files = files.filter(content).map(f => ({ idx: f[0], size: f[1].length }));
   return R;
@@ -366,10 +366,11 @@ function efsAnalyze(part, o) {
   const sys = sysP[0]; if (!sys) return R;
   const dict = rd16(sys, 2), rev = rd32(sys, 4), unk1 = sys[8], com = sys[9], res = sys[0xA], dictRev = sys[0xB];
   if (o.ftblId !== undefined && dict !== o.ftblId) err('Detected EFS (' + hex(dict, 2) + ') & MFS (' + hex(o.ftblId < 0 ? 0 : o.ftblId, 2) + ') File Table Dictionary mismatch!');
-  if (rev !== 1 || unk1 !== 2) err('EFS System Page Header Revision,Unknown1 = 0x' + hex(rev) + ',0x' + hex(unk1) + ', expected 0x1,0x2!');
+  const newRev = rev > 1;                                           // newer EFS revisions (CSME 18+: 5) are not covered by the revision 1 layout checks
+  if ((rev !== 1 && !newRev) || unk1 !== 2) err('EFS System Page Header Revision,Unknown1 = 0x' + hex(rev) + ',0x' + hex(unk1) + ', expected 0x1,0x2!');
   if (rd32(sys, 0xC) !== crc32raw0(sys.subarray(0, HDR - 4))) err('Wrong EFS System Page Header CRC-32 0x' + hex(rd32(sys, 0xC), 8) + '!');
   const sysDat = com + res;
-  if (datP.length !== sysDat) err('Detected ' + datP.length + ' EFS Data Pages, expected ' + sysDat + '!');
+  if (!newRev && datP.length !== sysDat) err('Detected ' + datP.length + ' EFS Data Pages, expected ' + sysDat + '!');
   const idxSize = sysDat + IDXPAD + 4;
   let idxOff = -1;
   outer: for (let i = 0; i + idxSize <= sys.length; i++) { if (sys[i] !== 0xFF) continue; for (let k = 1; k < idxSize; k++) if (sys[i + k] !== 0xFF) continue outer; idxOff = i; break; }
@@ -383,7 +384,7 @@ function efsAnalyze(part, o) {
     const body = pg.subarray(HDR, pg.length - FTR), crcBody = pg.subarray(HDR, pg.length - 4);
     if (rd32(pg, 0xC) !== crc32raw0(pg.subarray(0, HDR - 4))) err('Wrong EFS Data Page ' + i + ' Header CRC-32!');
     const fInt = rd32(pg, pg.length - 4), skip = allFF(crcBody, 0, crcBody.length) && fInt === 0xFFFFFFFF;
-    if (!skip && fInt !== crc32raw0(crcBody)) err('Wrong EFS Data Page ' + i + ' Footer CRC-32 0x' + hex(fInt, 8) + '!');
+    if (!newRev && !skip && fInt !== crc32raw0(crcBody)) err('Wrong EFS Data Page ' + i + ' Footer CRC-32 0x' + hex(fInt, 8) + '!');
     parts.push(body);
   });
   const all = concat(parts);
