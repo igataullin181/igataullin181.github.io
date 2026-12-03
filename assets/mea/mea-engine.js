@@ -487,7 +487,14 @@ function analyze(input, opts) {
           if (isTag(fptStart + o, '$CPD')) hit0++;
           if (isTag(fptStart + 0x10 + o, '$CPD')) hit1++;
         }
-        if (hit0 === 0 && hit1 > 0) pBase = fptStart + 0x10;
+        let a0 = 0, a1 = 0;                                            // page-aligned entries only (MFS, EFS, logs...), their offsets are multiples of 0x1000
+        for (let i = 0, st = fptPatBgn + 0x20; i < fptHdr.num && i < 64; i++, st += 0x20) {
+          const o = u32(st + 8), z = u32(st + 0xC);
+          if (o === 0xFFFFFFFF || o === 0 || z < 0x1000 || z === 0xFFFFFFFF || o % 0x1000 || z % 0x1000) continue;
+          if ((fptStart + o) % 0x1000 === 0) a0++;
+          if ((fptStart + 0x10 + o) % 0x1000 === 0) a1++;
+        }
+        if ((hit0 === 0 && hit1 > 0) || (a0 === 0 && a1 > 0)) pBase = fptStart + 0x10;
       }
       let step = fptPatBgn + 0x20;
       for (let i = 0; i < fptHdr.num && i < 64; i++, step += 0x20) {
